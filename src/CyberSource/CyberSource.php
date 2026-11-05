@@ -14,7 +14,7 @@ use Laranex\PhpMyanmarPayments\Results\PaymentCallback;
 use Laranex\PhpMyanmarPayments\Support\Json;
 
 /**
- * CyberSource Secure Acceptance hosted checkout for card payments.
+ * CyberSource Secure Acceptance Hosted Checkout for card payments.
  */
 class CyberSource implements PaymentGateway
 {
@@ -23,6 +23,11 @@ class CyberSource implements PaymentGateway
         'transaction_type', 'reference_number', 'amount', 'currency',
         'override_custom_receipt_page', 'override_backoffice_post_url', 'override_custom_cancel_page',
     ];
+
+    /**
+     * Optional override URLs, left out of the fields and `signed_field_names` when unset.
+     */
+    private const OPTIONAL_FIELDS = ['override_custom_receipt_page', 'override_custom_cancel_page'];
 
     private const STATUSES = [
         'ACCEPT' => PaymentStatus::Successful,
@@ -57,15 +62,20 @@ class CyberSource implements PaymentGateway
     }
 
     /**
-     * Sign the payment fields. The customer's browser must POST the returned form to CyberSource.
+     * Start a Secure Acceptance Hosted Checkout payment: sign the payment fields. No network call is made; the
+     * customer's browser must POST the returned form to CyberSource's `/pay` page.
+     *
+     * `override_custom_receipt_page` (`returnUrl`) and `override_custom_cancel_page` (`cancelUrl`) are sent and
+     * signed only when set (not null or empty); unset ones are left out, so the Secure Acceptance profile's own
+     * pages apply. `override_backoffice_post_url` (`callbackUrl`) is always sent.
      */
-    public function initiate(CyberSourcePaymentData $data): FormPayment
+    public function hostedCheckout(CyberSourcePaymentData $data): FormPayment
     {
         $fields = [
             'access_key' => $this->config->accessKey,
             'profile_id' => $this->config->profileId,
             'transaction_uuid' => bin2hex(random_bytes(16)),
-            'signed_field_names' => implode(',', self::SIGNED_FIELDS),
+            'signed_field_names' => '',
             'signed_date_time' => gmdate('Y-m-d\TH:i:s\Z'),
             'locale' => $data->locale,
             'transaction_type' => $data->transactionType->value,
@@ -76,6 +86,10 @@ class CyberSource implements PaymentGateway
             'override_backoffice_post_url' => $data->callbackUrl,
             'override_custom_cancel_page' => (string) $data->cancelUrl,
         ];
+
+        $fields = array_filter($fields, fn (string $value, string $name): bool => $value !== '' || ! in_array($name, self::OPTIONAL_FIELDS, true), ARRAY_FILTER_USE_BOTH);
+
+        $fields['signed_field_names'] = implode(',', array_values(array_intersect(self::SIGNED_FIELDS, array_keys($fields))));
 
         $fields['signature'] = (string) $this->sign($fields);
 

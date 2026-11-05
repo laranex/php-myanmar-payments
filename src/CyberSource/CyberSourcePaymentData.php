@@ -9,7 +9,7 @@ use Laranex\PhpMyanmarPayments\Exceptions\InvalidPaymentDataException;
 use Laranex\PhpMyanmarPayments\Support\Validator;
 
 /**
- * A CyberSource Secure Acceptance card payment.
+ * A CyberSource Secure Acceptance Hosted Checkout card payment.
  */
 final class CyberSourcePaymentData
 {
@@ -21,14 +21,14 @@ final class CyberSourcePaymentData
     private readonly bool $negativeAmount;
 
     /**
-     * @param  string  $orderId  Your order id (`reference_number`), at most 50 characters. Echoed back as `req_reference_number`.
+     * @param  string  $orderId  Your order id (`reference_number`), at most 40 characters (the Asia, Middle East, and Africa Gateway's limit). Echoed back as `req_reference_number`.
      * @param  Amount|int  $amount  Order total in `$currency`, e.g. `Amount::parse('10.50')`. Decimals allowed, at most 15 characters.
      * @param  string  $callbackUrl  URL CyberSource posts the result to (`override_backoffice_post_url`), at most 255 characters.
      * @param  string  $currency  ISO 4217 currency code, e.g. `MMK`.
      * @param  CyberSourceTransactionType  $transactionType  What CyberSource does with the card, e.g. `CyberSourceTransactionType::Sale`.
      * @param  string  $locale  Language of the hosted page, e.g. `en-us`.
-     * @param  string|null  $returnUrl  Receipt page the customer is sent to (`override_custom_receipt_page`), at most 255 characters.
-     * @param  string|null  $cancelUrl  Page the customer is sent to on cancel (`override_custom_cancel_page`), at most 255 characters.
+     * @param  string|null  $returnUrl  Receipt page the customer is sent to (`override_custom_receipt_page`), at most 255 characters. Left out when unset.
+     * @param  string|null  $cancelUrl  Page the customer is sent to on cancel (`override_custom_cancel_page`), at most 255 characters. Left out when unset.
      *
      * @throws InvalidPaymentDataException With every invalid field, a negative `$amount` included.
      */
@@ -57,7 +57,7 @@ final class CyberSourcePaymentData
     {
         (new Validator)
             ->required('orderId', $this->orderId)
-            ->max('orderId', $this->orderId, 50)
+            ->max('orderId', $this->orderId, 40)
             ->negative('amount', $this->negativeAmount)
             ->amount('CyberSource', $this->amount, maxDecimals: null, allowZero: true, maxLength: 15)
             ->required('callbackUrl', $this->callbackUrl)

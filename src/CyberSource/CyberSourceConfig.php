@@ -9,7 +9,7 @@ use Laranex\PhpMyanmarPayments\Support\Config;
 use Laranex\PhpMyanmarPayments\Support\Env;
 
 /**
- * Credentials and endpoints for CyberSource Secure Acceptance (hosted checkout). Every setting is required;
+ * Credentials and endpoints for CyberSource Secure Acceptance Hosted Checkout. Every setting is required;
  * `PRODUCTION_URL` names production's base URL.
  */
 final class CyberSourceConfig

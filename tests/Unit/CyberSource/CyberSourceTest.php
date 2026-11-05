@@ -45,7 +45,7 @@ function cyberSourceCallback(array $overrides = []): CallbackRequest
 }
 
 it('signs the hosted checkout fields', function () {
-    $payment = $this->gateway->initiate(new CyberSourcePaymentData(
+    $payment = $this->gateway->hostedCheckout(new CyberSourcePaymentData(
         orderId: 'ORDER-1', amount: 1000, callbackUrl: 'https://shop.test/cs/callback', returnUrl: 'https://shop.test/done',
         currency: 'MMK', transactionType: CyberSourceTransactionType::Authorization, locale: 'en-us',
     ));
@@ -53,6 +53,26 @@ it('signs the hosted checkout fields', function () {
     expect($payment->action)->toBe('https://secureacceptance.cybersource.com/pay')
         ->and($payment->fields)->toMatchArray(['reference_number' => 'ORDER-1', 'amount' => '1000', 'transaction_type' => 'authorization', 'locale' => 'en-us', 'currency' => 'MMK'])
         ->and($payment->fields['signature'])->toBe(cyberSourceSignature($payment->fields));
+});
+
+it('leaves unset return and cancel URLs out of the fields and the signature', function (?string $returnUrl, ?string $cancelUrl, array $expected) {
+    $payment = $this->gateway->hostedCheckout(new CyberSourcePaymentData('ORDER-1', 1000, 'https://shop.test/cb', 'MMK', CyberSourceTransactionType::Sale, 'en-us', $returnUrl, $cancelUrl));
+    $optional = ['override_custom_receipt_page', 'override_custom_cancel_page'];
+
+    expect(array_values(array_intersect(array_keys($payment->fields), $optional)))->toBe($expected)
+        ->and(array_values(array_intersect(explode(',', $payment->fields['signed_field_names']), $optional)))->toBe($expected)
+        ->and($payment->fields['override_backoffice_post_url'])->toBe('https://shop.test/cb')
+        ->and($payment->fields['signature'])->toBe(cyberSourceSignature($payment->fields));
+})->with([
+    'both unset' => [null, null, []],
+    'both empty' => ['', '', []],
+    'return URL only' => ['https://shop.test/done', null, ['override_custom_receipt_page']],
+    'cancel URL only' => [null, 'https://shop.test/cancel', ['override_custom_cancel_page']],
+    'both set' => ['https://shop.test/done', 'https://shop.test/cancel', ['override_custom_receipt_page', 'override_custom_cancel_page']],
+]);
+
+it('accepts an order id of 40 characters, the Asia, Middle East, and Africa Gateway limit', function () {
+    expect((new CyberSourcePaymentData(str_repeat('A', 40), 1000, 'https://shop.test/cb', 'MMK', CyberSourceTransactionType::Sale, 'en-us'))->orderId)->toHaveLength(40);
 });
 
 it('reads the order id from req_reference_number and the decision as the status', function (string $decision, PaymentStatus $expected) {
@@ -84,7 +104,7 @@ it('rejects a tampered callback', function () {
 })->throws(SignatureVerificationException::class);
 
 it('accepts decimal amounts and other currencies, as the Secure Acceptance spec allows', function () {
-    $payment = $this->gateway->initiate(new CyberSourcePaymentData(orderId: 'ORDER-2', amount: Amount::parse('10.50'), callbackUrl: 'https://shop.test/cb', currency: 'USD', transactionType: CyberSourceTransactionType::Sale, locale: 'en-us'));
+    $payment = $this->gateway->hostedCheckout(new CyberSourcePaymentData(orderId: 'ORDER-2', amount: Amount::parse('10.50'), callbackUrl: 'https://shop.test/cb', currency: 'USD', transactionType: CyberSourceTransactionType::Sale, locale: 'en-us'));
 
     expect($payment->fields)->toMatchArray(['amount' => '10.50', 'currency' => 'USD']);
 });
@@ -106,17 +126,17 @@ it('enforces the Secure Acceptance field rules', function (array $overrides, str
     'plain en locale' => [['locale' => 'en'], 'locale'],
     'blank currency' => [['currency' => ''], 'currency'],
     'blank locale' => [['locale' => ' '], 'locale'],
-    'order id over 50' => [['orderId' => str_repeat('A', 51)], 'orderId'],
+    'order id over 40' => [['orderId' => str_repeat('A', 41)], 'orderId'],
 ]);
 
 it('accepts http URLs; the gateway may still require HTTPS in production', function () {
-    $payment = $this->gateway->initiate(new CyberSourcePaymentData('ORDER-4', 1000, 'http://shop.test/cb', 'MMK', CyberSourceTransactionType::Sale, 'en-us', returnUrl: 'http://shop.test/done', cancelUrl: 'http://shop.test/cancel'));
+    $payment = $this->gateway->hostedCheckout(new CyberSourcePaymentData('ORDER-4', 1000, 'http://shop.test/cb', 'MMK', CyberSourceTransactionType::Sale, 'en-us', returnUrl: 'http://shop.test/done', cancelUrl: 'http://shop.test/cancel'));
 
     expect($payment->fields['override_backoffice_post_url'])->toBe('http://shop.test/cb');
 });
 
 it('accepts a zero amount, as Secure Acceptance allows', function () {
-    expect($this->gateway->initiate(new CyberSourcePaymentData('ORDER-3', Amount::parse('0.00'), 'https://shop.test/cb', 'MMK', CyberSourceTransactionType::Sale, 'en-us'))->fields['amount'])->toBe('0.00');
+    expect($this->gateway->hostedCheckout(new CyberSourcePaymentData('ORDER-3', Amount::parse('0.00'), 'https://shop.test/cb', 'MMK', CyberSourceTransactionType::Sale, 'en-us'))->fields['amount'])->toBe('0.00');
 });
 
 it('reads only signed fields, so unsigned extras cannot change the result', function () {
@@ -169,7 +189,7 @@ it('requires the currency and locale', function () {
 });
 
 it('rejects a re-posted checkout form with an unsigned decision added', function () {
-    $payment = $this->gateway->initiate(new CyberSourcePaymentData(orderId: 'ORDER-1', amount: 1000, callbackUrl: 'https://shop.test/cs/callback', currency: 'MMK', transactionType: CyberSourceTransactionType::Sale, locale: 'en-us'));
+    $payment = $this->gateway->hostedCheckout(new CyberSourcePaymentData(orderId: 'ORDER-1', amount: 1000, callbackUrl: 'https://shop.test/cs/callback', currency: 'MMK', transactionType: CyberSourceTransactionType::Sale, locale: 'en-us'));
     $fields = $payment->fields + ['decision' => 'ACCEPT', 'req_reference_number' => 'ORDER-1'];
 
     $this->gateway->handleCallback(new CallbackRequest(http_build_query($fields)));

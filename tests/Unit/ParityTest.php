@@ -256,6 +256,58 @@ it('renders the same auto-submitting form page as every other SDK', function () 
     expect((new FormPayment($vector['order_id'], $vector['action'], $fields, $vector['enctype']))->toHtml())->toBe($vector['html']);
 });
 
+/**
+ * @param  array<string, mixed>  $data
+ */
+function parityCyberSourceData(array $data): CyberSourcePaymentData
+{
+    return new CyberSourcePaymentData(
+        orderId: $data['order_id'],
+        amount: Amount::parse($data['amount']),
+        callbackUrl: $data['callback_url'],
+        currency: $data['currency'],
+        transactionType: CyberSourceTransactionType::from($data['transaction_type']),
+        locale: $data['locale'],
+        returnUrl: $data['return_url'] ?? null,
+        cancelUrl: $data['cancel_url'] ?? null,
+    );
+}
+
+it('signs the same CyberSource Hosted Checkout form as every other SDK', function () {
+    $vector = parity()['cyber_source_hosted_checkout'];
+    $gateway = new CyberSource(CyberSourceConfig::fromArray($vector['config']));
+
+    foreach ($vector['cases'] as $case) {
+        $payment = $gateway->hostedCheckout(parityCyberSourceData([...$vector['data'], ...$case['data']]));
+        $fields = $payment->fields;
+        $pairs = array_map(fn (string $name): string => $name.'='.$fields[$name], explode(',', $case['signed_field_names']));
+
+        expect($payment->action)->toBe($vector['action'], $case['name'])
+            ->and($payment->orderId)->toBe($vector['data']['order_id'], $case['name'])
+            ->and(array_keys($fields))->toBe(array_column($case['fields'], 0), $case['name'])
+            ->and($fields['signed_field_names'])->toBe($case['signed_field_names'], $case['name'])
+            ->and($fields['transaction_uuid'])->toMatch('/'.$vector['patterns']['transaction_uuid'].'/')
+            ->and($fields['signed_date_time'])->toMatch('/'.$vector['patterns']['signed_date_time'].'/')
+            ->and($fields['signature'])->toBe(base64_encode(hash_hmac('sha256', implode(',', $pairs), $vector['config']['secret_key'], true)), $case['name']);
+
+        foreach ($case['fields'] as [$name, $value]) {
+            if ($value !== null) {
+                expect($fields[$name])->toBe($value, "{$case['name']}: {$name}");
+            }
+        }
+    }
+
+    foreach ($vector['order_id_limits'] as $case) {
+        $build = fn (): CyberSourcePaymentData => parityCyberSourceData([...$vector['data'], 'order_id' => $case['value']]);
+
+        if ($case['error'] === null) {
+            expect($build()->orderId)->toBe($case['value']);
+        } else {
+            expect(parityErrors($build))->toBe(['orderId' => $case['error']]);
+        }
+    }
+});
+
 it('uses the same messages as every other SDK', function () {
     $messages = parity()['messages'];
 
