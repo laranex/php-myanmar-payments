@@ -67,7 +67,7 @@ final class WavePayMiniAppConfig
     }
 
     /**
-     * Read `WAVE_PAY_MINI_APP_CLIENT_ID`, `WAVE_PAY_MINI_APP_CLIENT_SECRET`, `WAVE_PAY_MINI_APP_MINI_APP_ID`,
+     * Read `WAVE_PAY_MINI_APP_CLIENT_ID`, `WAVE_PAY_MINI_APP_CLIENT_SECRET`, `WAVE_PAY_MINI_APP_APP_ID`,
      * `WAVE_PAY_MINI_APP_SECRET_KEY`, `WAVE_PAY_MINI_APP_BASE_URL` and `MYANMAR_PAYMENTS_HTTP_TIMEOUT`.
      *
      * @param  array<array-key, mixed>|null  $env  Variables to read; defaults to `getenv()` merged with `$_ENV`.
@@ -81,7 +81,7 @@ final class WavePayMiniAppConfig
         return self::fromArray([
             'client_id' => $env->first('WAVE_PAY_MINI_APP_CLIENT_ID'),
             'client_secret' => $env->first('WAVE_PAY_MINI_APP_CLIENT_SECRET'),
-            'mini_app_id' => $env->first('WAVE_PAY_MINI_APP_MINI_APP_ID'),
+            'mini_app_id' => $env->first('WAVE_PAY_MINI_APP_APP_ID'),
             'secret_key' => $env->first('WAVE_PAY_MINI_APP_SECRET_KEY'),
             'base_url' => $env->first('WAVE_PAY_MINI_APP_BASE_URL'),
             'timeout_in_seconds' => $env->first('MYANMAR_PAYMENTS_HTTP_TIMEOUT'),

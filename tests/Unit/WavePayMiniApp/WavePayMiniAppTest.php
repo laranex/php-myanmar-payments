@@ -134,7 +134,7 @@ it('rejects a malformed callback after the hash matches', function () {
 
 it('reads its configuration from the environment and trims the base URL', function () {
     $env = [
-        'WAVE_PAY_MINI_APP_CLIENT_ID' => 'c', 'WAVE_PAY_MINI_APP_CLIENT_SECRET' => 's', 'WAVE_PAY_MINI_APP_MINI_APP_ID' => 'm',
+        'WAVE_PAY_MINI_APP_CLIENT_ID' => 'c', 'WAVE_PAY_MINI_APP_CLIENT_SECRET' => 's', 'WAVE_PAY_MINI_APP_APP_ID' => 'm',
         'WAVE_PAY_MINI_APP_SECRET_KEY' => 'k', 'WAVE_PAY_MINI_APP_BASE_URL' => 'https://preprodnewapi.wavemoney.io/', 'MYANMAR_PAYMENTS_HTTP_TIMEOUT' => '20',
     ];
     $gateway = WavePayMiniApp::fromEnv($env, mockHttp());
