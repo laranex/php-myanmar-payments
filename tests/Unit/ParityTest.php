@@ -371,6 +371,28 @@ it('enforces the same Wave Pay field limits as every other SDK', function () {
     }
 });
 
+it('counts characters, not bytes, for every length limit like every other SDK', function () {
+    $vector = parity()['character_limits'];
+
+    $build = function (string $gateway, string $field, string $value) use ($vector): object {
+        $data = $vector['data'][$gateway];
+
+        return match ($gateway) {
+            'yoma_mmqr' => new YomaMmqrPaymentData(...['orderId' => $data['order_id'], 'amount' => $data['amount'], 'description' => $data['description'], $field => $value]),
+            'aya_pay' => new AyaPayPaymentData(...['orderId' => $data['order_id'], 'amount' => $data['amount'], 'channel' => $data['channel'], 'method' => AyaPayMethod::from($data['method']), $field => $value]),
+            'cyber_source' => new CyberSourcePaymentData(...['orderId' => $data['order_id'], 'amount' => Amount::parse($data['amount']), 'callbackUrl' => $data['callback_url'], 'currency' => $data['currency'], 'transactionType' => CyberSourceTransactionType::from($data['transaction_type']), 'locale' => $data['locale'], $field => $value]),
+        };
+    };
+
+    foreach ($vector['cases'] as $case) {
+        if ($case['error'] === null) {
+            expect($build($case['gateway'], $case['field'], $case['value'])->{$case['field']})->toBe($case['value']);
+        } else {
+            expect(parityErrors(fn () => $build($case['gateway'], $case['field'], $case['value'])))->toBe([$case['field'] => $case['error']], "{$case['gateway']} {$case['field']}");
+        }
+    }
+});
+
 it('takes KBZ Pay\'s time to live from the payment over the configuration like every other SDK', function () {
     $vector = parity()['kbz_pay_time_to_live'];
     $env = parity()['config']['env'];
@@ -590,6 +612,33 @@ it('reads AYA Pay services like every other SDK', function () {
             'methods' => array_map(fn (AyaPayMethod $method): string => $method->value, $service->methods),
             'unknown_methods' => $service->unknownMethods,
         ], $gateway->services()))->toBe($case['services'], $case['name']);
+    }
+});
+
+it('requires AYA Pay\'s tranId only for a successful payment in callbacks, redirects and enquiries like every other SDK', function () {
+    $secret = parity()['secrets']['aya_pay_app_secret'];
+
+    foreach (parity()['aya_pay_tran_id']['cases'] as $case) {
+        $signed = ['payload' => $case['payload'], 'checkSum' => $case['check_sum']];
+        $gateway = fn (Response ...$responses): AyaPay => new AyaPay(gatewayConfig('aya_pay', ['app_secret' => $secret]), mockHttp(...$responses));
+        $paths = [
+            'callback' => fn () => $gateway()->handleCallback(new CallbackRequest((string) json_encode($signed), ['Content-Type' => 'application/json'])),
+            'redirect' => fn () => $gateway()->verifyRedirect(new CallbackRequest(query: $signed)),
+            'enquiry response' => fn () => $gateway(jsonResponse(['status' => '00', 'message' => 'success', 'data' => $signed]))->status('ORDER_1'),
+        ];
+
+        foreach ($paths as $context => $call) {
+            if (! $case['expected']['valid']) {
+                expect($call)->toThrow(SignatureVerificationException::class, "AYA Pay {$context} payload is malformed.");
+
+                continue;
+            }
+
+            $result = $call();
+
+            expect([$result->orderId, $result->status->value, $result->gatewayStatus, $result->gatewayReference, $result->amount])
+                ->toBe(['ORDER_1', $case['expected']['status'], $case['expected']['gateway_status'], $case['expected']['gateway_reference'] ?? null, '1000'], "{$case['name']} ({$context})");
+        }
     }
 });
 

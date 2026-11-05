@@ -51,7 +51,9 @@ it('is rejected with decimals by gateways whose docs only allow whole kyat', fun
     try {
         $build();
     } catch (InvalidPaymentDataException $e) {
-        expect($e->errors()[$field] ?? null)->toBe("{$gateway} does not accept decimal amounts; the {$field} field must be a whole number.");
+        $reason = $gateway === 'AYA Payment Gateway' ? 'documents no decimal amounts' : 'does not accept decimal amounts';
+
+        expect($e->errors()[$field] ?? null)->toBe("{$gateway} {$reason}; the {$field} field must be a whole number.");
 
         return;
     }

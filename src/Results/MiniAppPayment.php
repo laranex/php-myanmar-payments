@@ -7,6 +7,7 @@ namespace Laranex\PhpMyanmarPayments\Results;
 use JsonSerializable;
 use Laranex\PhpMyanmarPayments\Amount;
 use Laranex\PhpMyanmarPayments\Enums\PaymentFlow;
+use OverflowException;
 
 /**
  * Pass `toArray()` (or `toJson()`) to your mini app page, which hands it unchanged to the wallet's JavaScript SDK
@@ -42,19 +43,36 @@ final class MiniAppPayment implements JsonSerializable, PaymentResult
      * Exactly the object `makePayment` takes, with amounts as integers. An amount above `PHP_INT_MAX` can't be an
      * integer here: use `toJson()`, which writes every digit.
      *
+     *
      * @return array{amount: int, miniAppID: string, merchantRefID: string, orderID: string, callBackUrl: string, hashValue: string, items: list<array{name: string, amount: int}>}
+     *
+     * @throws OverflowException When an amount is above `PHP_INT_MAX`, instead of capping it.
      */
     public function toArray(): array
     {
         return [
-            'amount' => (int) $this->amount->wholePart(),
+            'amount' => self::integer($this->amount),
             'miniAppID' => $this->miniAppId,
             'merchantRefID' => $this->merchantReferenceId,
             'orderID' => $this->orderId,
             'callBackUrl' => $this->callbackUrl,
             'hashValue' => $this->hashValue,
-            'items' => array_map(fn (array $item): array => ['name' => $item['name'], 'amount' => (int) $item['amount']->wholePart()], $this->items),
+            'items' => array_map(fn (array $item): array => ['name' => $item['name'], 'amount' => self::integer($item['amount'])], $this->items),
         ];
+    }
+
+    /**
+     * @throws OverflowException
+     */
+    private static function integer(Amount $amount): int
+    {
+        $digits = $amount->wholePart();
+
+        if (strlen($digits) > strlen((string) PHP_INT_MAX) || (strlen($digits) === strlen((string) PHP_INT_MAX) && strcmp($digits, (string) PHP_INT_MAX) > 0)) {
+            throw new OverflowException("The amount {$digits} is above PHP_INT_MAX, so it can't be an integer in toArray(); use toJson(), which writes every digit.");
+        }
+
+        return (int) $digits;
     }
 
     /**
@@ -75,7 +93,11 @@ final class MiniAppPayment implements JsonSerializable, PaymentResult
     }
 
     /**
+     * The same object as `toArray()`, so `json_encode()` also throws for an amount above `PHP_INT_MAX`: use `toJson()`.
+     *
      * @return array{amount: int, miniAppID: string, merchantRefID: string, orderID: string, callBackUrl: string, hashValue: string, items: list<array{name: string, amount: int}>}
+     *
+     * @throws OverflowException
      */
     public function jsonSerialize(): array
     {

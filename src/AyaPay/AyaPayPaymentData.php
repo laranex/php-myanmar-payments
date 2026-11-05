@@ -24,7 +24,7 @@ final class AyaPayPaymentData
      * AYA joins the signed values with ":", so `orderId`, `description` and `userRefs` must not contain ":".
      *
      * @param  string  $orderId  Your unique order id (`merchOrderId`), 6 to 40 characters.
-     * @param  Amount|int  $amount  Amount in whole kyat, e.g. `Amount::kyat(1000)`. AYA does not accept decimals.
+     * @param  Amount|int  $amount  Amount in whole kyat, e.g. `Amount::kyat(1000)`. AYA's documentation shows no decimal amounts.
      * @param  string  $channel  The channel key from `AyaPay::services()`, e.g. `aya_pay`, `kbz_pay`, `visa`.
      * @param  AyaPayMethod  $method  How the customer pays through that channel.
      * @param  string|null  $returnUrl  Where AYA sends the customer afterwards. Defaults to the URL registered with AYA.
@@ -59,7 +59,7 @@ final class AyaPayPaymentData
             ->required('orderId', $this->orderId)
             ->length('orderId', $this->orderId, 6, 40)
             ->negative('amount', $this->negativeAmount)
-            ->amount('AYA Payment Gateway', $this->amount, maxDecimals: 0)
+            ->amount('AYA Payment Gateway', $this->amount, maxDecimals: 0, undocumentedDecimals: true)
             ->required('channel', $this->channel)
             ->url('returnUrl', $this->returnUrl)
             ->when(! array_is_list($this->userRefs) || array_filter($this->userRefs, fn (mixed $ref): bool => ! is_string($ref)) !== [], 'userRefs', 'The userRefs field must be a list of strings.')

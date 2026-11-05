@@ -24,7 +24,9 @@ final class KbzPaySigner
     }
 
     /**
-     * Nested values are never signed, so a payload carrying one is rejected rather than partly trusted.
+     * Nested values are never signed, so a payload carrying one is rejected rather than partly trusted. ASCII
+     * whitespace and NUL around the received `sign` are trimmed (KBZ's own examples show padded values), and it is
+     * compared case-insensitively.
      *
      * @param  array<string, mixed>  $fields
      */
@@ -36,7 +38,7 @@ final class KbzPaySigner
             }
         }
 
-        return is_string($fields['sign'] ?? null) && hash_equals($this->sign($fields), strtoupper($fields['sign']));
+        return is_string($fields['sign'] ?? null) && hash_equals($this->sign($fields), strtoupper(trim($fields['sign'])));
     }
 
     /**

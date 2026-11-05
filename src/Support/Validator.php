@@ -8,7 +8,8 @@ use Laranex\PhpMyanmarPayments\Amount;
 use Laranex\PhpMyanmarPayments\Exceptions\InvalidPaymentDataException;
 
 /**
- * Collects validation errors for a payment data object and throws them together.
+ * Collects validation errors for a payment data object and throws them together. Length limits count characters
+ * (Unicode code points of the UTF-8 text), so a 255-character Burmese description fits a 255-character limit.
  *
  * @internal
  */
@@ -30,7 +31,7 @@ final class Validator
 
     public function length(string $field, ?string $value, int $min, int $max): self
     {
-        if ($value !== null && $value !== '' && (strlen($value) < $min || strlen($value) > $max)) {
+        if ($value !== null && $value !== '' && (self::characters($value) < $min || self::characters($value) > $max)) {
             $this->fail($field, $min === $max
                 ? "The {$field} field must be {$max} characters."
                 : "The {$field} field must be between {$min} and {$max} characters.");
@@ -41,7 +42,7 @@ final class Validator
 
     public function max(string $field, ?string $value, int $max): self
     {
-        if ($value !== null && strlen($value) > $max) {
+        if ($value !== null && self::characters($value) > $max) {
             $this->fail($field, "The {$field} field must not be greater than {$max} characters.");
         }
 
@@ -61,13 +62,17 @@ final class Validator
      * Gateway amount rules, taken from each gateway's docs.
      *
      * @param  int|null  $maxDecimals  Decimal places the gateway accepts; 0 means whole amounts only, null means any.
+     * @param  bool  $undocumentedDecimals  Whole amounts only because the gateway's docs show no decimal amounts,
+     *                                      rather than because they rule decimals out.
      */
-    public function amount(string $gateway, Amount $amount, ?int $maxDecimals, bool $allowZero = false, ?int $maxLength = null, string $field = 'amount'): self
+    public function amount(string $gateway, Amount $amount, ?int $maxDecimals, bool $allowZero = false, ?int $maxLength = null, string $field = 'amount', bool $undocumentedDecimals = false): self
     {
         $places = $amount->decimalPlaces();
 
         if ($maxDecimals === 0 && $places > 0) {
-            $this->fail($field, "{$gateway} does not accept decimal amounts; the {$field} field must be a whole number.");
+            $this->fail($field, $undocumentedDecimals
+                ? "{$gateway} documents no decimal amounts; the {$field} field must be a whole number."
+                : "{$gateway} does not accept decimal amounts; the {$field} field must be a whole number.");
         } elseif ($maxDecimals !== null && $places > $maxDecimals) {
             $this->fail($field, "{$gateway} accepts at most {$maxDecimals} decimal places; the {$field} field has {$places}.");
         } elseif (! $allowZero && $amount->isZero()) {
@@ -135,6 +140,15 @@ final class Validator
         if ($this->errors !== []) {
             throw new InvalidPaymentDataException($this->errors);
         }
+    }
+
+    /**
+     * The number of characters (Unicode code points) in UTF-8 text. A byte that does not start a valid UTF-8
+     * sequence counts as one character, like Go's utf8.RuneCountInString.
+     */
+    private static function characters(string $value): int
+    {
+        return (int) preg_match_all('/[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}|[\x80-\xFF]/s', $value);
     }
 
     private function fail(string $field, string $message): void

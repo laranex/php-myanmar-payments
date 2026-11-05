@@ -8,6 +8,9 @@ use Laranex\PhpMyanmarPayments\Support\Json;
 
 /**
  * Wave's HMAC-SHA256 hashes: fixed field order, no separator, lowercase hex. Null becomes the string "null", booleans `true` / `false`.
+ * The spec's callback example spells the time to live `timeToLiveSeconds` while its field table and hash formula say
+ * `timeToLiveInSeconds`, so the callback hash takes `timeToLiveSeconds` when the key is present and
+ * `timeToLiveInSeconds` otherwise (one value either way).
  *
  * @internal
  */
@@ -39,7 +42,17 @@ final class WavePaySigner
      */
     public function callbackHash(array $payload): string
     {
-        return $this->hash(array_map(fn (string $field): mixed => $payload[$field] ?? null, self::CALLBACK_FIELDS));
+        return $this->hash(array_map(fn (string $field): mixed => $payload[self::callbackKey($field, $payload)] ?? null, self::CALLBACK_FIELDS));
+    }
+
+    /**
+     * The key a callback field is read from: `timeToLiveSeconds` falls back to `timeToLiveInSeconds` when absent.
+     *
+     * @param  array<array-key, mixed>  $payload
+     */
+    private static function callbackKey(string $field, array $payload): string
+    {
+        return $field === 'timeToLiveSeconds' && ! array_key_exists($field, $payload) ? 'timeToLiveInSeconds' : $field;
     }
 
     /**
@@ -48,7 +61,9 @@ final class WavePaySigner
     public function verifyCallback(array $payload): bool
     {
         foreach (self::CALLBACK_FIELDS as $field) {
-            if (isset($payload[$field]) && ! is_scalar($payload[$field])) {
+            $key = self::callbackKey($field, $payload);
+
+            if (isset($payload[$key]) && ! is_scalar($payload[$key])) {
                 return false;
             }
         }

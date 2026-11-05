@@ -11,6 +11,7 @@ use Laranex\PhpMyanmarPayments\Exceptions\InvalidPaymentDataException;
 use Laranex\PhpMyanmarPayments\Exceptions\SignatureVerificationException;
 use Laranex\PhpMyanmarPayments\Http\CallbackRequest;
 use Laranex\PhpMyanmarPayments\MyanmarPayments;
+use Laranex\PhpMyanmarPayments\Results\MiniAppPayment;
 use Laranex\PhpMyanmarPayments\Support\ArrayCache;
 use Laranex\PhpMyanmarPayments\WavePayMiniApp\WavePayMiniApp;
 use Laranex\PhpMyanmarPayments\WavePayMiniApp\WavePayMiniAppConfig;
@@ -51,6 +52,18 @@ it('signs the makePayment payload without calling Wave', function () {
         ->and($payment->items[1]['amount']->toString())->toBe('2000')
         ->and(array_keys($payment->toArray()))->toBe(['amount', 'miniAppID', 'merchantRefID', 'orderID', 'callBackUrl', 'hashValue', 'items'])
         ->and($payment->toArray()['items'])->toBe([['name' => 'Ticket', 'amount' => 3000], ['name' => 'Snack', 'amount' => 2000]]);
+});
+
+it('refuses an amount above PHP_INT_MAX in toArray() and writes every digit in toJson()', function () {
+    $max = (string) PHP_INT_MAX;
+    $above = Amount::parse(substr($max, 0, -1).((int) substr($max, -1) + 1));
+    $build = fn (Amount $total, Amount $item): MiniAppPayment => new MiniAppPayment('ORDER_1', $total, 'MINI456', 'ref-1', $this->callbackUrl, 'hash', [['name' => 'A', 'amount' => $item]]);
+
+    expect($build(Amount::parse($max), Amount::parse($max))->toArray()['amount'])->toBe(PHP_INT_MAX)
+        ->and(fn () => $build($above, Amount::kyat(1))->toArray())->toThrow(OverflowException::class, 'use toJson()')
+        ->and(fn () => $build(Amount::parse('1'.str_repeat('0', 19)), Amount::kyat(1))->toArray())->toThrow(OverflowException::class, 'above PHP_INT_MAX')
+        ->and(fn () => $build(Amount::kyat(1), $above)->toArray())->toThrow(OverflowException::class, 'use toJson()')
+        ->and($build($above, $above)->toJson())->toContain('"amount":'.$above->wholePart().',');
 });
 
 it('generates a 32-character merchant reference when none is given', function () {

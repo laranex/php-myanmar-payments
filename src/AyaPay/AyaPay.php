@@ -168,7 +168,7 @@ class AyaPay implements PaymentGateway
             orderId: $reportedOrderId !== '' ? $reportedOrderId : $orderId,
             status: PaymentStatus::resolve(self::STATUSES, $statusCode),
             gatewayStatus: $statusCode,
-            gatewayReference: Json::scalar($payload['tranId'] ?? null),
+            gatewayReference: self::tranId($payload),
             amount: Json::scalar($payload['amount'] ?? null),
             raw: $payload,
         );
@@ -206,7 +206,7 @@ class AyaPay implements PaymentGateway
             orderId: Json::scalarString($payload['merchOrderId'] ?? null),
             status: PaymentStatus::resolve(self::STATUSES, $statusCode),
             gatewayStatus: $statusCode,
-            gatewayReference: Json::scalar($payload['tranId'] ?? null),
+            gatewayReference: self::tranId($payload),
             amount: Json::scalar($payload['amount'] ?? null),
             raw: $payload,
         );
@@ -239,7 +239,8 @@ class AyaPay implements PaymentGateway
     /**
      * AYA joins the signed values with ":", so a value holding ":" could be re-split into other fields under the
      * same checksum. Only `dateTime` may hold ":" (in the `Y-m-d H:i:s` form AYA sends), and the fields a result is
-     * read from must be present and strictly formatted.
+     * read from must be present and strictly formatted. `tranId` is required only for a successful payment
+     * (`statusCode` `00`); a failed, rejected or pending payload may leave it out.
      *
      * @param  array<string, mixed>  $payload
      */
@@ -254,12 +255,25 @@ class AyaPay implements PaymentGateway
         }
 
         $currency = Json::scalarString($payload[AyaPaySigner::payloadKey('currencyCode', $payload)] ?? null);
-        $required = array_map(fn (string $field): string => Json::scalarString($payload[$field] ?? null), ['merchOrderId', 'tranId']);
+        $statusCode = Json::scalarString($payload['statusCode'] ?? null);
+        $required = array_map(fn (string $field): string => Json::scalarString($payload[$field] ?? null), $statusCode === '00' ? ['merchOrderId', 'tranId'] : ['merchOrderId']);
 
         return ! in_array('', $required, true)
             && preg_match('/^\d+(\.\d+)?\z/', Json::scalarString($payload['amount'] ?? null)) === 1
             && $currency === self::CURRENCY_MMK
-            && preg_match('/^\d{2}\z/', Json::scalarString($payload['statusCode'] ?? null)) === 1;
+            && preg_match('/^\d{2}\z/', $statusCode) === 1;
+    }
+
+    /**
+     * AYA's transaction id, or null when the payload has none (an empty `tranId` included).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function tranId(array $payload): ?string
+    {
+        $tranId = Json::scalar($payload['tranId'] ?? null);
+
+        return $tranId === '' ? null : $tranId;
     }
 
     /**

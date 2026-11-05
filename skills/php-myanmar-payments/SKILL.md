@@ -42,7 +42,7 @@ $kbzPay = $payments->kbzPay(); // also wavePay(), wavePayMiniApp(), ayaPay(), yo
 
 ### Amounts
 
-Amounts are `Amount::kyat(1000)`, `Amount::parse('1000.50')` or a whole `int`; never a float. Only KBZ Pay (up to 2 decimals) and CyberSource accept decimals; Wave Pay, Wave Pay Mini App, AYA and Yoma take whole kyat. Invalid data throws `InvalidPaymentDataException` with `errors()` per field (a negative amount included), before any request is sent. Compare a gateway's amount by value with `$amount->equals($callback->amount)`.
+Amounts are `Amount::kyat(1000)`, `Amount::parse('1000.50')` or a whole `int`; never a float. Only KBZ Pay (up to 2 decimals) and CyberSource accept decimals; Wave Pay, Wave Pay Mini App, AYA and Yoma take whole kyat. Invalid data throws `InvalidPaymentDataException` with `errors()` per field (a negative amount included), before any request is sent. Length limits count characters, not bytes, so Burmese text gets the full limit. Compare a gateway's amount by value with `$amount->equals($callback->amount)`.
 
 ### Start a payment
 
@@ -64,7 +64,7 @@ header('Location: '.$payment->url);
 - `FormPayment` from `$ayaPay->initiate($data)` and `$cyberSource->initiate($data)` (no network call): `echo $payment->toHtml()` for an auto-submitting page (`toHtml($nonce)` adds your Content-Security-Policy nonce to its inline script), or render `action`, `fields` and `enctype` yourself.
 - `QrPayment` from `$kbzPay->qr($data)` (encode `qrString`) and `$yomaMmqr->initiate($data)` (`qrImageDataUri()`, `expiresAt`, `reference`). A Yoma QR lives `YomaMmqr::QR_LIFETIME_SECONDS` (120); renew it with `$yomaMmqr->renewQr($orderId)`.
 - `AppPayment` from `$kbzPay->app($data)`: return `$payment->toArray()` (`orderId`, `orderInfo`, `sign`, `signType`) to your mobile app.
-- `MiniAppPayment` from `$wavePayMiniApp->payment($data)` (no network call): return `$payment->toArray()` (or `toJson()` for amounts above `PHP_INT_MAX`) to your mini app page, which passes it unchanged to `WaveJsSDK.paymentModule.makePayment(payload)`. It is exactly Wave's object: `amount`, `miniAppID`, `merchantRefID`, `orderID`, `callBackUrl`, `hashValue`, `items`.
+- `MiniAppPayment` from `$wavePayMiniApp->payment($data)` (no network call): return `$payment->toArray()` (or `toJson()`: `toArray()` throws `OverflowException` for an amount above `PHP_INT_MAX`) to your mini app page, which passes it unchanged to `WaveJsSDK.paymentModule.makePayment(payload)`. It is exactly Wave's object: `amount`, `miniAppID`, `merchantRefID`, `orderID`, `callBackUrl`, `hashValue`, `items`.
 
 Wave Pay Mini App runs your web page inside the WavePay app. Your server gives the page `$wavePayMiniApp->accessToken()` (cached; the page calls `WaveJsSDK.authModule.loginWithAccessToken(token)`; never request the token from the browser, it needs the client secret), then signs the payment:
 
@@ -107,7 +107,7 @@ $callback->acknowledgement->send(); // or copy its status, headers and body to y
 
 - Give the package the raw body: `fromGlobals()` reads `php://input` and `fromPsr7()` the PSR-7 body (both read the raw query string); disable CSRF protection for callback routes.
 - `SignatureVerificationException` covers both a bad signature (`... verification failed.`) and a signed callback with malformed values (`... is malformed.`); answer both with a 400.
-- Check AYA's browser return with `$ayaPay->verifyRedirect($request)`.
+- Check AYA's browser return with `$ayaPay->verifyRedirect($request)`. AYA sends `tranId` only for a successful payment, so `$callback->gatewayReference` may be null for a failed or pending one.
 - Wave Pay Mini App callbacks carry neither the mini app id nor the callback URL, so pass the callback URL the payment was signed with: `$wavePayMiniApp->handleCallback(CallbackRequest::fromGlobals(), 'https://shop.test/payments/wave-pay-mini-app/callback')`. `successful` is `Successful`, `processing` is `Pending`, `failed` is `Failed`; `merchantRefId` is in `$callback->raw`. Wave expects an empty 200.
 - Yoma MMQR callbacks sign only `orderNumber` and `status` and carry no amount (`$callback->amount` is null): match `orderNumber` to your stored order (its QR was generated for the stored amount) and, to confirm, call `$yomaMmqr->status($reference)` with that order's QR reference (`refLabel`). The status result has no amount either, so trust your stored amount.
 - For production, store the verified callback, acknowledge immediately, then process it once in the background.
