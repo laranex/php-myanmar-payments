@@ -45,7 +45,7 @@
         "pestphp/pest": "^2.36||^3.0||^4.6",
         "pestphp/pest-plugin-type-coverage": "^2.8.7||^3.0||^4.0",
         "php-http/mock-client": "^1.6",
-        "phpstan/phpstan": "^1.12.5||^2.1"
+        "phpstan/phpstan": "^1.12.5||^2.1,<2.4"
     },
     "autoload": {
         "psr-4": {
@@ -89,7 +89,8 @@
         "policy": {
             "advisories": {
                 "ignore-id": {
-                    "PKSA-z3gr-8qht-p93v": "Dev-only: Pest 2.36.0 (the last release supporting PHP 8.1) pins PHPUnit 10.5.36. The advisory concerns PHPT code-coverage handling, which this suite does not use."
+                    "PKSA-z3gr-8qht-p93v": "Dev-only: Pest 2.36.0 (the last release supporting PHP 8.1) pins PHPUnit 10.5.36. The advisory concerns PHPT code-coverage handling, which this suite does not use.",
+                    "PKSA-dsy9-9bhh-pkx6": "Dev-only: Pint 1.30.7 and later need PHP 8.2; needed for the PHP 8.1 lane"
                 }
             }
         }
