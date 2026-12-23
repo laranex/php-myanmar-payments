@@ -2,7 +2,7 @@
 
 All notable changes to `php-myanmar-payments` will be documented in this file.
 
-## v4.0.0 - Unreleased
+## v4.0.0 - 2026-12-23
 
 Initial release. The version starts at v4.0.0 so that it lines up with the other Laranex Myanmar payments packages, which share the same gateway behavior and release cycle.
 
